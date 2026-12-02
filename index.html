@@ -311,6 +311,30 @@
         .skill-pool-display { width: 50px; min-width: 50px; flex-wrap: wrap; margin-left: 5px; font-size: 1rem; display: flex; gap: 2px; align-items: center; flex-shrink: 0; }
         .die-g { color: #2ecc71; text-shadow: 1px 1px 0 #000; font-weight: bold; }
         .die-y { color: #f1c40f; text-shadow: 1px 1px 0 #000; font-weight: bold; }
+        /* JOURNAL D'XP */
+        .xplog { margin: 14px 0 6px; background: #f3edd8; border: 1px solid #b9ae8a; border-radius: 8px; }
+        .xplog > summary { list-style: none; cursor: pointer; padding: 12px 12px; min-height: 44px; font-weight: bold; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; touch-action: manipulation; }
+        .xplog > summary::-webkit-details-marker { display: none; }
+        .xplog > summary::before { content: '▸'; }
+        .xplog[open] > summary::before { content: '▾'; }
+        .xplog .xl-sum { font-weight: normal; font-size: .8rem; color: #444; }
+        .xl-body { padding: 0 10px 12px; }
+        .xl-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+        .xl-btn { min-height: 44px; padding: 0 14px; border: 1px solid #8a7f5c; border-radius: 8px; background: #e8e0c6; font-size: 1rem; font-weight: bold; touch-action: manipulation; }
+        .xl-btn.gain { background: #cfe8c8; } .xl-btn.dep { background: #f1d3c9; }
+        .xl-chips { display: flex; gap: 6px; margin-bottom: 8px; }
+        .xl-chips button { min-height: 36px; padding: 0 12px; border: 1px solid #8a7f5c; border-radius: 18px; background: #fff; font-size: .85rem; touch-action: manipulation; }
+        .xl-chips button.on { background: #3a3a3a; color: #fff; }
+        .xl-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 4px; border-top: 1px dotted #9c926f; align-items: center; }
+        .xl-row .xl-d { grid-column: 1 / 3; font-size: .7rem; color: #666; }
+        .xl-row .xl-t { font-size: .92rem; word-break: break-word; }
+        .xl-row .xl-a { font-weight: bold; text-align: right; font-size: 1rem; }
+        .xl-row .xl-a.pos { color: #1d7a2e; } .xl-row .xl-a.neg { color: #b02a1c; }
+        .xl-row .xl-b { grid-column: 1 / 2; font-size: .72rem; color: #555; }
+        .xl-row .xl-x { grid-column: 2 / 3; justify-self: end; min-height: 36px; min-width: 44px; border: 1px solid #b9ae8a; border-radius: 6px; background: #fff; touch-action: manipulation; }
+        .xl-empty { padding: 10px 4px; color: #666; font-size: .9rem; }
+        .xm-field { display: block; margin: 8px 0; font-size: .85rem; }
+        .xm-field input { display: block; width: 100%; box-sizing: border-box; min-height: 44px; font-size: 16px; padding: 4px 8px; margin-top: 3px; }
         .die-b { color: #4aa3df; text-shadow: 1px 1px 0 #000; font-weight: bold; }
 
         /* BLOCS GÉNÉRIQUES & FOOTER */
@@ -1424,6 +1448,23 @@
         </div>
     </div>
 
+    <!-- JOURNAL D'XP -->
+    <details class="xplog" id="xplog">
+        <summary><span>Journal d'XP</span><span class="xl-sum" id="xl-sum"></span></summary>
+        <div class="xl-body">
+            <div class="xl-tools">
+                <button type="button" class="xl-btn gain" id="xl-add-gain">+ Gain du MJ</button>
+                <button type="button" class="xl-btn dep" id="xl-add-dep">− Dépense hors fiche</button>
+            </div>
+            <div class="xl-chips" id="xl-chips">
+                <button type="button" data-f="all" class="on">Tout</button>
+                <button type="button" data-f="gain">Gains</button>
+                <button type="button" data-f="achat">Dépenses</button>
+            </div>
+            <div id="xl-list"></div>
+        </div>
+    </details>
+
     <button class="reset-btn creation-only" id="btn-clear">Vider la fiche</button>
     <div class="data-actions creation-only">
         <button type="button" class="data-btn" id="btn-export">Exporter la fiche</button>
@@ -1485,6 +1526,20 @@
     </div>
 </div>
 
+<!-- JOURNAL D'XP : saisie d'un gain ou d'une dépense -->
+<div class="modal-overlay" id="xpModal">
+    <div class="modal-box">
+        <div class="modal-title" id="xm-title">Gain d'XP</div>
+        <label class="xm-field">Montant (XP)<input type="number" class="xm-amount" inputmode="numeric" min="1" step="1"></label>
+        <label class="xm-field">Motif<input type="text" class="xm-label" maxlength="80" autocomplete="off" placeholder="Ex. fin de séance 3"></label>
+        <label class="xm-field">Date<input type="date" class="xm-date"></label>
+        <div class="modal-buttons">
+            <button type="button" class="modal-btn cancel" id="xm-cancel">Annuler</button>
+            <button type="button" class="modal-btn confirm" id="xm-ok">Ajouter</button>
+        </div>
+    </div>
+</div>
+
 <!-- CHOIX (talents à option) -->
 <div class="modal-overlay" id="choiceModal">
     <div class="modal-box">
@@ -1516,6 +1571,186 @@
     let talentTrees = {};   // { cléSpécialisation: [ids de talents achetés] }
     let talentChoices = {}; // { cléSpécialisation: { idCase: clé de caractéristique } } pour les talents à option
     let gear = [];          // armes et armures de la fiche
+
+    /* ===================== JOURNAL D'XP ===================== */
+    let xpLog = [];            // [{id, t, kind, name, amount, key, auto}] kind : gain | depense | achat | remb | ajust | base
+    let xpSnap = null;         // photo des achats de la fiche (clé -> {label, cost}) pour détecter chaque changement
+    let xpLogFilter = 'all';
+    let xpLoaded = null, xpSavedBonus = 0;
+    const XP_MERGE_MS = 10 * 60 * 1000, XP_GROUP_MIN = 7;
+
+    function xpItems() {
+        const items = {};
+        const spData = DATABASE.species[document.getElementById('id-species').value];
+        ['vig', 'ag', 'int', 'ru', 'vol', 'pre'].forEach(c => {
+            const el = document.getElementById('c-' + c);
+            if (!el) return;
+            const cur = parseInt(el.value) || 2, base = spData ? (spData[c] || 2) : 2;
+            const lab = CARAC_DEFS.find(x => x.k === c).label;
+            for (let v = base + 1; v <= cur; v++) items['c:' + c + ':' + v] = { label: lab + ' ' + v, cost: v * 10 };
+        });
+        const careerData = DATABASE.careers[document.getElementById('id-career').value];
+        for (let i = 1; i < selectedSpecs.length; i++) {
+            const k = selectedSpecs[i];
+            const isCareerSpec = careerData && careerData.specs && careerData.specs[k];
+            let name = k;
+            Object.values(DATABASE.careers).forEach(c => { if (c.specs && c.specs[k]) name = c.specs[k].label; });
+            items['p:' + k] = { label: 'Spécialisation : ' + name, cost: (i + 1) * 10 + (isCareerSpec ? 0 : 10) };
+        }
+        document.querySelectorAll('.skill-row').forEach(row => {
+            const isCareer = row.querySelector('.skill-career input').checked;
+            const nm = row.querySelector('.skill-name').firstChild.textContent.trim();
+            row.querySelectorAll('.rank-shape').forEach((sh, idx) => {
+                if (sh.classList.contains('specialisation')) {
+                    const r = idx + 1;
+                    items['s:' + row.getAttribute('data-id') + ':' + r] = { label: nm + ' rang ' + r, cost: isCareer ? r * 5 : r * 5 + 5 };
+                }
+            });
+        });
+        if (typeof TALENT_TREES !== 'undefined') {
+            Object.keys(talentTrees).forEach(k => {
+                const tr = TALENT_TREES[k];
+                if (!tr || !Array.isArray(talentTrees[k])) return;
+                tr.talents.forEach(n => {
+                    if (!talentTrees[k].includes(n.id)) return;
+                    const ch = talentChoices[k] && talentChoices[k][n.id];
+                    const cd = ch ? CARAC_DEFS.find(x => x.k === ch) : null;
+                    items['t:' + k + ':' + n.id] = { label: 'Talent ' + n.nom + (cd ? ' (' + cd.label + ')' : '') + ' — ' + tr.nom, cost: n.cout };
+                });
+            });
+        }
+        const man = parseInt((document.getElementById('xp-talents-val') || {}).value) || 0;
+        if (man > 0) items['m:talents'] = { label: 'Talents (saisie manuelle)', cost: man };
+        return items;
+    }
+
+    const xpGainSum = () => xpLog.filter(e => e.kind === 'gain').reduce((a, e) => a + e.amount, 0);
+    const xpManualSpent = () => -xpLog.filter(e => e.kind === 'depense').reduce((a, e) => a + e.amount, 0);
+
+    function xpPush(e) {
+        const last = xpLog[xpLog.length - 1];
+        if (e.auto && last && last.auto && last.key === e.key && last.key !== 'grp' && Date.now() - Date.parse(last.t) < XP_MERGE_MS) {
+            last.amount += e.amount;                       // annulation rapide ou saisie en plusieurs touches : on fusionne
+            if (last.amount === 0) xpLog.pop();
+            else if (last.kind !== 'ajust' && e.kind !== 'ajust') last.kind = last.amount < 0 ? 'achat' : 'remb';
+            return;
+        }
+        xpLog.push(Object.assign({ id: 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: new Date().toISOString() }, e));
+    }
+
+    // Compare l'état de la fiche à la photo précédente et note chaque achat, remboursement ou ajustement de coût
+    function xpTrack() {
+        if (isRestoring) return;
+        const cur = xpItems();
+        if (xpSnap === null) { xpSnap = cur; return; }
+        const ch = [];
+        Object.keys(cur).forEach(k => {
+            const p = xpSnap[k];
+            if (!p) ch.push({ key: k, name: cur[k].label, amount: -cur[k].cost, kind: 'achat', auto: true });
+            else if (p.cost !== cur[k].cost) ch.push({ key: k, name: cur[k].label + ' (coût ' + p.cost + ' → ' + cur[k].cost + ')', amount: p.cost - cur[k].cost, kind: 'ajust', auto: true });
+        });
+        Object.keys(xpSnap).forEach(k => { if (!cur[k]) ch.push({ key: k, name: xpSnap[k].label, amount: xpSnap[k].cost, kind: 'remb', auto: true }); });
+        xpSnap = cur;
+        if (!ch.length) return;
+        if (ch.length >= XP_GROUP_MIN) {
+            xpPush({ key: 'grp', name: 'Modification groupée (' + ch.length + ' changements)', amount: ch.reduce((a, c) => a + c.amount, 0), kind: 'ajust', auto: true });
+        } else ch.forEach(xpPush);
+        saveAll();
+    }
+
+    function sanitizeXpLog(arr) {
+        if (!Array.isArray(arr)) return null;
+        const kinds = ['gain', 'depense', 'achat', 'remb', 'ajust', 'base'];
+        return arr.slice(0, 3000).map(e => {
+            if (!e || typeof e !== 'object' || !kinds.includes(e.kind)) return null;
+            const amt = parseInt(e.amount, 10);
+            if (isNaN(amt) || Math.abs(amt) > 100000) return null;
+            const t = (typeof e.t === 'string' && !isNaN(Date.parse(e.t))) ? e.t.slice(0, 30) : new Date().toISOString();
+            return { id: (typeof e.id === 'string' && e.id) ? e.id.slice(0, 30) : 'x' + Math.random().toString(36).slice(2, 8),
+                     t: t, kind: e.kind, name: typeof e.name === 'string' ? e.name.slice(0, 160) : '', amount: amt,
+                     key: typeof e.key === 'string' ? e.key.slice(0, 60) : '', auto: !!e.auto };
+        }).filter(Boolean);
+    }
+
+    // Après le chargement d'une fiche : reprise des anciennes sauvegardes (sans journal) et photo de départ
+    function xpInitAfterLoad() {
+        if (xpLoaded === null) {
+            xpLog = [];
+            const now = new Date().toISOString();
+            if (xpSavedBonus > 0) xpLog.push({ id: 'xr1', t: now, kind: 'gain', name: 'Reprise : XP bonus déjà saisi', amount: xpSavedBonus, key: '', auto: false });
+            const items = xpItems(), used = Object.keys(items).reduce((a, k) => a + items[k].cost, 0);
+            if (used > 0) xpLog.push({ id: 'xr2', t: now, kind: 'base', name: 'Reprise de la fiche : ' + Object.keys(items).length + ' achats déjà faits', amount: -used, key: 'base', auto: true });
+        } else xpLog = xpLoaded;
+        xpSnap = xpItems();
+        calculateXP();
+        if (xpLoaded === null && xpLog.length) saveAll();
+    }
+
+    function xpFmtDate(e) {
+        const d = new Date(e.t);
+        if (isNaN(d)) return '';
+        const day = d.toLocaleDateString('fr-BE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        if (!e.auto && e.t.endsWith('T12:00:00')) return day;
+        return day + ' ' + d.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function renderXpLog() {
+        const box = document.getElementById('xl-list');
+        if (!box) return;
+        const base = parseInt(document.getElementById('xp-base-val').value) || 0;
+        const disp = parseInt(document.getElementById('xp-disp-val').value) || 0;
+        const gains = xpGainSum();
+        document.getElementById('xl-sum').textContent = 'Dispo ' + disp + ' · Gains MJ +' + gains + ' · Dépensés ' + (base + gains - disp);
+        let bal = base;
+        const rows = xpLog.map(e => { bal += e.amount; return { e: e, bal: bal }; });
+        const shown = rows.filter(r => xpLogFilter === 'all' || (xpLogFilter === 'gain' ? r.e.kind === 'gain' : r.e.kind !== 'gain')).reverse();
+        box.replaceChildren();
+        if (!shown.length) { box.appendChild(h('div', 'xl-empty', xpLog.length ? 'Rien dans ce filtre.' : 'Aucune ligne pour le moment : tes achats et les gains du MJ apparaîtront ici.')); return; }
+        shown.forEach(r => {
+            const e = r.e, row = h('div', 'xl-row');
+            row.appendChild(h('div', 'xl-d', xpFmtDate(e)));
+            row.appendChild(h('div', 'xl-t', (e.kind === 'remb' ? 'Retiré : ' : '') + (e.name || (e.kind === 'gain' ? 'Gain du MJ' : 'Dépense'))));
+            row.appendChild(h('div', 'xl-a ' + (e.amount >= 0 ? 'pos' : 'neg'), (e.amount > 0 ? '+' : e.amount < 0 ? '−' : '') + Math.abs(e.amount)));
+            row.appendChild(h('div', 'xl-b', 'solde ' + r.bal));
+            if (!e.auto) {
+                const x = h('button', 'xl-x', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Supprimer cette ligne');
+                x.addEventListener('click', () => askConfirm('Supprimer cette ligne du journal ?', () => { xpLog = xpLog.filter(o => o.id !== e.id); calculateXP(); saveAll(); }));
+                row.appendChild(x);
+            }
+            box.appendChild(row);
+        });
+    }
+
+    let xpModalKind = 'gain';
+    function openXpModal(kind) {
+        xpModalKind = kind;
+        const m = document.getElementById('xpModal');
+        document.getElementById('xm-title').textContent = kind === 'gain' ? 'Gain d\'XP du MJ' : 'Dépense d\'XP hors fiche';
+        m.querySelector('.xm-amount').value = '';
+        m.querySelector('.xm-label').value = '';
+        const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+        m.querySelector('.xm-date').value = d.toISOString().slice(0, 10);
+        m.style.display = 'flex';
+    }
+    function closeXpModal() { document.getElementById('xpModal').style.display = 'none'; }
+    function submitXpModal() {
+        const m = document.getElementById('xpModal');
+        const amt = parseInt(m.querySelector('.xm-amount').value, 10);
+        if (isNaN(amt) || amt <= 0 || amt > 100000) { showMessage('Indique un montant d\'XP supérieur à 0.'); return; }
+        const label = m.querySelector('.xm-label').value.trim().slice(0, 80) || (xpModalKind === 'gain' ? 'Gain du MJ' : 'Dépense');
+        const ds = m.querySelector('.xm-date').value;
+        const nowD = new Date(); nowD.setMinutes(nowD.getMinutes() - nowD.getTimezoneOffset());
+        const isToday = ds === nowD.toISOString().slice(0, 10);   // date du jour : heure réelle, sinon midi
+        const t = (/^\d{4}-\d{2}-\d{2}$/.test(ds) && !isToday) ? ds + 'T12:00:00' : new Date().toISOString();
+        const entry = { id: 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: t, kind: xpModalKind === 'gain' ? 'gain' : 'depense',
+                        name: label, amount: xpModalKind === 'gain' ? amt : -amt, key: '', auto: false };
+        let i = xpLog.length;
+        while (i > 0 && Date.parse(xpLog[i - 1].t) > Date.parse(t)) i--;   // classé par date
+        xpLog.splice(i, 0, entry);
+        closeXpModal();
+        calculateXP();
+        saveAll();
+    }
     let lastSheetJson = '';
     let isRestoring = false;
 
@@ -1776,7 +2011,8 @@
         document.getElementById('xp-base-val').value = baseXp;
 
         const bonusXpInput = document.getElementById('xp-bonus-val');
-        const bonusXp = bonusXpInput ? (parseInt(bonusXpInput.value) || 0) : 0;
+        const bonusXp = xpGainSum();                       // XP bonus = somme des gains du journal
+        if (bonusXpInput) { bonusXpInput.value = bonusXp; bonusXpInput.readOnly = true; }
 
         const totalXp = baseXp + bonusXp;
         document.getElementById('xp-tot-val').value = totalXp;
@@ -1826,15 +2062,18 @@
         const xpTalents = xpTalentsInput ? (parseInt(xpTalentsInput.value) || 0) : 0;
 
         const xpTrees = (typeof getTreesXP === 'function') ? getTreesXP() : 0;
-        const totalUsed = xpCarac + xpSpecs + xpSkills + xpTalents + xpTrees;
+        const xpHorsFiche = xpManualSpent();
+        const totalUsed = xpCarac + xpSpecs + xpSkills + xpTalents + xpTrees + xpHorsFiche;
         const availXP = totalXp - totalUsed;
 
         document.getElementById('xp-disp-val').value = availXP;
 
         const detailEl = document.getElementById('xp-detail-text');
         if (detailEl) {
-            detailEl.textContent = `Carac: ${xpCarac} | Spé: ${xpSpecs} | Comp: ${xpSkills} | Talents: ${xpTalents} | Arbres: ${xpTrees}`;
+            detailEl.textContent = `Carac: ${xpCarac} | Spé: ${xpSpecs} | Comp: ${xpSkills} | Talents: ${xpTalents} | Arbres: ${xpTrees}` + (xpHorsFiche ? ` | Hors fiche: ${xpHorsFiche}` : '');
         }
+        xpTrack();
+        renderXpLog();
         refreshDerived();
         if (typeof renderTrees === 'function') renderTrees();
     }
@@ -2077,7 +2316,8 @@
             selectedSpecs: selectedSpecs,
             talentTrees: talentTrees,
             talentChoices: talentChoices,
-            gear: gear
+            gear: gear,
+            xpLog: xpLog
         };
         
         document.querySelectorAll('input[id], select[id]').forEach(i => {
@@ -2110,7 +2350,10 @@
 
     function loadAll() {
         isRestoring = true;
-        try { loadAllInner(); } finally { isRestoring = false; }
+        xpLoaded = null; xpSavedBonus = 0;
+        let ok = false;
+        try { ok = loadAllInner() !== false; } finally { isRestoring = false; }
+        xpInitAfterLoad();
     }
 
     function loadAllInner() {
@@ -2118,6 +2361,7 @@
         try { raw = localStorage.getItem('sw_sheet_v3') || localStorage.getItem('sw_sheet_v2'); } catch (e) { raw = null; }
         if (!raw && lastSheetJson) raw = lastSheetJson;
         if (!raw) { 
+            xpLoaded = [];
             updateAllDice(); 
             updateDerivedStats(); 
             calculateXP(); 
@@ -2133,6 +2377,8 @@
             return; 
         }
 
+        xpLoaded = sanitizeXpLog(data.xpLog);
+        xpSavedBonus = parseInt(data.inputs && data.inputs['xp-bonus-val'], 10) || 0;
         if (data.mode) setMode(data.mode);
         if (data.filter) setSkillFilter(data.filter);
         if (data.selectedSpecs) selectedSpecs = data.selectedSpecs;
@@ -2358,6 +2604,15 @@
         on('btn-clear', clearSheet);
         on('btn-export', exportSheet);
         on('btn-import', importSheet);
+        on('xl-add-gain', () => openXpModal('gain'));
+        on('xl-add-dep', () => openXpModal('dep'));
+        on('xm-cancel', closeXpModal);
+        on('xm-ok', submitXpModal);
+        document.querySelectorAll('#xl-chips button').forEach(b => b.addEventListener('click', () => {
+            xpLogFilter = b.getAttribute('data-f');
+            document.querySelectorAll('#xl-chips button').forEach(o => o.classList.toggle('on', o === b));
+            renderXpLog();
+        }));
         document.getElementById('id-species').addEventListener('change', onSpeciesChange);
         document.getElementById('id-career').addEventListener('change', onCareerChange);
 
