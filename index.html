@@ -1587,7 +1587,7 @@
             if (!el) return;
             const cur = parseInt(el.value) || 2, base = spData ? (spData[c] || 2) : 2;
             const lab = CARAC_DEFS.find(x => x.k === c).label;
-            for (let v = base + 1; v <= cur; v++) items['c:' + c + ':' + v] = { label: lab + ' ' + v, cost: v * 10 };
+            for (let v = base + 1; v <= cur; v++) items['c:' + c + ':' + v] = { label: lab + ' niveau ' + v, cost: v * 10 };
         });
         const careerData = DATABASE.careers[document.getElementById('id-career').value];
         for (let i = 1; i < selectedSpecs.length; i++) {
@@ -1690,8 +1690,7 @@
         const d = new Date(e.t);
         if (isNaN(d)) return '';
         const day = d.toLocaleDateString('fr-BE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-        if (!e.auto && e.t.endsWith('T12:00:00')) return day;
-        return day + ' ' + d.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' });
+        return day;   // date seulement, et seulement pour les gains
     }
 
     function renderXpLog() {
@@ -1708,7 +1707,7 @@
         if (!shown.length) { box.appendChild(h('div', 'xl-empty', xpLog.length ? 'Rien dans ce filtre.' : 'Aucune ligne pour le moment : tes achats et les gains du MJ apparaîtront ici.')); return; }
         shown.forEach(r => {
             const e = r.e, row = h('div', 'xl-row');
-            row.appendChild(h('div', 'xl-d', xpFmtDate(e)));
+            if (e.kind === 'gain') row.appendChild(h('div', 'xl-d', xpFmtDate(e)));   // les dépenses : pas de date
             row.appendChild(h('div', 'xl-t', (e.kind === 'remb' ? 'Retiré : ' : '') + (e.name || (e.kind === 'gain' ? 'Gain du MJ' : 'Dépense'))));
             row.appendChild(h('div', 'xl-a ' + (e.amount >= 0 ? 'pos' : 'neg'), (e.amount > 0 ? '+' : e.amount < 0 ? '−' : '') + Math.abs(e.amount)));
             row.appendChild(h('div', 'xl-b', 'solde ' + r.bal));
