@@ -307,6 +307,7 @@
         .rank-shape.espece span { transform: rotate(-45deg); }
         .rank-shape.carriere { background: var(--sw-red-dark); color: #fff; border-radius: 2px; border-color: #4a130f; }
         .rank-shape.specialisation { background: var(--sw-blue-accent); color: #fff; border-radius: 50%; border-color: #3a7d8a; }
+        .rank-shape.achete { background: #f1c40f; color: #5a4300; border-radius: 4px; border-color: #a07d00; font-size: .85rem; }
 
         .skill-pool-display { width: 50px; min-width: 50px; flex-wrap: wrap; margin-left: 5px; font-size: 1rem; display: flex; gap: 2px; align-items: center; flex-shrink: 0; }
         .die-g { color: #2ecc71; text-shadow: 1px 1px 0 #000; font-weight: bold; }
@@ -863,6 +864,10 @@
             <div class="rank-shape specialisation"><span>S</span></div>
             <span>Spécialité(s) : <span id="count-s" class="legend-count">0 / 2</span></span>
         </div>
+        <div class="legend-item">
+            <div class="rank-shape achete"><span>★</span></div>
+            <span>Achetés (XP) : <span id="count-a" class="legend-count">0</span></span>
+        </div>
     </div>
 
     <!-- SECTION COMPÉTENCES -->
@@ -881,7 +886,7 @@
                 <div class="skills-block-title">
                     <span class="title-name">Compétences Générales</span>
                     <span class="title-carr">Carr.</span>
-                    <span class="title-rangs">Rangs (E/C/S)</span>
+                    <span class="title-rangs">Rangs (E/C/S/★)</span>
                     <span class="title-des">Dés</span>
                 </div>
 
@@ -1179,7 +1184,7 @@
                 <div class="skills-block-title">
                     <span class="title-name">Compétences de Combat</span>
                     <span class="title-carr">Carr.</span>
-                    <span class="title-rangs">Rangs (E/C/S)</span>
+                    <span class="title-rangs">Rangs (E/C/S/★)</span>
                     <span class="title-des">Dés</span>
                 </div>
 
@@ -1266,7 +1271,7 @@
                 <div class="skills-block-title">
                     <span class="title-name">Connaissances</span>
                     <span class="title-carr">Carr.</span>
-                    <span class="title-rangs">Rangs (E/C/S)</span>
+                    <span class="title-rangs">Rangs (E/C/S/★)</span>
                     <span class="title-des">Dés</span>
                 </div>
 
@@ -1579,21 +1584,19 @@
     let xpLoaded = null, xpSavedBonus = 0;
     const XP_MERGE_MS = 10 * 60 * 1000, XP_GROUP_MIN = 7;
 
-    // Rangs de compétence marqués S : les 2 premiers (3 pour un droïde) viennent de la spécialisation et sont gratuits ; les suivants sont payés
+    // Seuls les rangs « achetés » (★) coûtent de l'XP : 5 × rang, +5 si la compétence n'est pas de carrière. E, C et S sont gratuits.
     function xpSkillBuys() {
-        const free = document.getElementById('id-species').value === 'droid' ? 3 : 2;
-        const all = [];
+        const out = [];
         document.querySelectorAll('.skill-row').forEach(row => {
             const isCareer = row.querySelector('.skill-career input').checked;
             const nm = row.querySelector('.skill-name').firstChild.textContent.trim();
             row.querySelectorAll('.rank-shape').forEach((sh, idx) => {
-                if (!sh.classList.contains('specialisation')) return;
+                if (!sh.classList.contains('achete')) return;
                 const r = idx + 1;
-                all.push({ key: 's:' + row.getAttribute('data-id') + ':' + r, label: nm + ' rang ' + r, cost: isCareer ? r * 5 : r * 5 + 5 });
+                out.push({ key: 's:' + row.getAttribute('data-id') + ':' + r, label: nm + ' rang ' + r, cost: isCareer ? r * 5 : r * 5 + 5 });
             });
         });
-        // les rangs gratuits sont les plus chers (au bénéfice du joueur) ; les autres sont payés
-        return all.slice().sort((x, y) => y.cost - x.cost).slice(free);
+        return out;
     }
 
     function xpItems() {
@@ -1988,15 +1991,17 @@
         { class: 'none', label: '-' },
         { class: 'espece', label: 'E' },
         { class: 'carriere', label: 'C' },
-        { class: 'specialisation', label: 'S' }
+        { class: 'specialisation', label: 'S' },
+        { class: 'achete', label: '★' }
     ];
 
     function updateLegendCounts() {
-        let countE = 0, countC = 0, countS = 0;
+        let countE = 0, countC = 0, countS = 0, countA = 0;
         document.querySelectorAll('.skill-row .rank-shape').forEach(sh => {
             if (sh.classList.contains('espece')) countE++;
             if (sh.classList.contains('carriere')) countC++;
             if (sh.classList.contains('specialisation')) countS++;
+            if (sh.classList.contains('achete')) countA++;
         });
 
         let maxE = 0;
@@ -2016,6 +2021,8 @@
         if (elE) elE.textContent = `${countE} / ${maxE}`;
         if (elC) elC.textContent = `${countC} / ${maxC}`;
         if (elS) elS.textContent = `${countS} / ${maxS}`;
+        const elA = document.getElementById('count-a');
+        if (elA) elA.textContent = String(countA);
     }
 
     function calculateXP() {
@@ -2320,7 +2327,8 @@
             talentTrees: talentTrees,
             talentChoices: talentChoices,
             gear: gear,
-            xpLog: xpLog
+            xpLog: xpLog,
+            rankV: 2
         };
         
         document.querySelectorAll('input[id], select[id]').forEach(i => {
@@ -2440,6 +2448,7 @@
             });
         }
 
+        if (!data.rankV) migrateBoughtRanks();
         if (migrateSpecKeys(document.getElementById('id-career').value)) {
             renderSpecTags();
             recalculateCareerSkills();
@@ -2448,6 +2457,19 @@
         updateDerivedStats();
         calculateXP();
         updateLegendCounts();
+    }
+
+    // Anciennes sauvegardes : les rangs S payants (au-delà de 2, ou 3 pour un droïde) deviennent des rangs achetés ; les plus chers restent gratuits
+    function migrateBoughtRanks() {
+        const free = document.getElementById('id-species').value === 'droid' ? 3 : 2;
+        const all = [];
+        document.querySelectorAll('.skill-row').forEach(row => {
+            const isCareer = row.querySelector('.skill-career input').checked;
+            row.querySelectorAll('.rank-shape').forEach((sh, idx) => {
+                if (sh.classList.contains('specialisation')) all.push({ sh: sh, cost: isCareer ? (idx + 1) * 5 : (idx + 1) * 5 + 5 });
+            });
+        });
+        all.sort((x, y) => y.cost - x.cost).slice(free).forEach(o => { o.sh.className = 'rank-shape achete'; o.sh.querySelector('span').textContent = '★'; });
     }
 
     // Anciennes clés de spécialisation (avant l'alignement sur le livre) -> nouvelles ; null = supprimée
