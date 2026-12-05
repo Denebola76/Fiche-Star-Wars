@@ -1579,6 +1579,23 @@
     let xpLoaded = null, xpSavedBonus = 0;
     const XP_MERGE_MS = 10 * 60 * 1000, XP_GROUP_MIN = 7;
 
+    // Rangs de compétence marqués S : les 2 premiers (3 pour un droïde) viennent de la spécialisation et sont gratuits ; les suivants sont payés
+    function xpSkillBuys() {
+        const free = document.getElementById('id-species').value === 'droid' ? 3 : 2;
+        const all = [];
+        document.querySelectorAll('.skill-row').forEach(row => {
+            const isCareer = row.querySelector('.skill-career input').checked;
+            const nm = row.querySelector('.skill-name').firstChild.textContent.trim();
+            row.querySelectorAll('.rank-shape').forEach((sh, idx) => {
+                if (!sh.classList.contains('specialisation')) return;
+                const r = idx + 1;
+                all.push({ key: 's:' + row.getAttribute('data-id') + ':' + r, label: nm + ' rang ' + r, cost: isCareer ? r * 5 : r * 5 + 5 });
+            });
+        });
+        // les rangs gratuits sont les plus chers (au bénéfice du joueur) ; les autres sont payés
+        return all.slice().sort((x, y) => y.cost - x.cost).slice(free);
+    }
+
     function xpItems() {
         const items = {};
         const spData = DATABASE.species[document.getElementById('id-species').value];
@@ -1597,16 +1614,7 @@
             Object.values(DATABASE.careers).forEach(c => { if (c.specs && c.specs[k]) name = c.specs[k].label; });
             items['p:' + k] = { label: 'Spécialisation : ' + name, cost: (i + 1) * 10 + (isCareerSpec ? 0 : 10) };
         }
-        document.querySelectorAll('.skill-row').forEach(row => {
-            const isCareer = row.querySelector('.skill-career input').checked;
-            const nm = row.querySelector('.skill-name').firstChild.textContent.trim();
-            row.querySelectorAll('.rank-shape').forEach((sh, idx) => {
-                if (sh.classList.contains('specialisation')) {
-                    const r = idx + 1;
-                    items['s:' + row.getAttribute('data-id') + ':' + r] = { label: nm + ' rang ' + r, cost: isCareer ? r * 5 : r * 5 + 5 };
-                }
-            });
-        });
+        xpSkillBuys().forEach(b => { items[b.key] = { label: b.label, cost: b.cost }; });
         if (typeof TALENT_TREES !== 'undefined') {
             Object.keys(talentTrees).forEach(k => {
                 const tr = TALENT_TREES[k];
@@ -1680,7 +1688,15 @@
             if (xpSavedBonus > 0) xpLog.push({ id: 'xr1', t: now, kind: 'gain', name: 'Reprise : XP bonus déjà saisi', amount: xpSavedBonus, key: '', auto: false });
             const items = xpItems(), used = Object.keys(items).reduce((a, k) => a + items[k].cost, 0);
             if (used > 0) xpLog.push({ id: 'xr2', t: now, kind: 'base', name: 'Reprise de la fiche : ' + Object.keys(items).length + ' achats déjà faits', amount: -used, key: 'base', auto: true });
-        } else xpLog = xpLoaded;
+        } else {
+            xpLog = xpLoaded;
+            // ligne « Reprise » ancienne : si rien d'autre n'a été acheté depuis, on la recalcule avec la règle actuelle (rangs S gratuits)
+            const base = xpLog.find(e => e.kind === 'base');
+            if (base && !xpLog.some(e => e.auto && e.kind !== 'base')) {
+                const items = xpItems(), used = Object.keys(items).reduce((a, k) => a + items[k].cost, 0);
+                if (used > 0 && base.amount !== -used) { base.amount = -used; base.name = 'Reprise de la fiche : ' + Object.keys(items).length + ' achats déjà faits'; }
+            }
+        }
         xpSnap = xpItems();
         calculateXP();
         if (xpLoaded === null && xpLog.length) saveAll();
@@ -2043,19 +2059,7 @@
             }
         }
 
-        let xpSkills = 0;
-        document.querySelectorAll('.skill-row').forEach(row => {
-            const careerInput = row.querySelector('.skill-career input');
-            const isCareer = careerInput ? careerInput.checked : false;
-            const shapes = row.querySelectorAll('.rank-shape');
-            
-            shapes.forEach((sh, idx) => {
-                const rankLevel = idx + 1;
-                if (sh.classList.contains('specialisation')) { 
-                    xpSkills += isCareer ? (rankLevel * 5) : ((rankLevel * 5) + 5);
-                }
-            });
-        });
+        const xpSkills = xpSkillBuys().reduce((a, b) => a + b.cost, 0);
 
         const xpTalentsInput = document.getElementById('xp-talents-val');
         const xpTalents = xpTalentsInput ? (parseInt(xpTalentsInput.value) || 0) : 0;
